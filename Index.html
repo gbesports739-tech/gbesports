@@ -35,11 +35,31 @@
       -moz-osx-font-smoothing: grayscale;
     }
 
-    /* Safe-area padding for iPhone notch */
-    .wrap{
-      max-width:1100px;
-      margin:0 auto;
-      padding: calc(14px + env(safe-area-inset-top)) 12px calc(60px + env(safe-area-inset-bottom));
+    /* Enhanced mobile optimization */
+    @media (max-width: 480px) {
+      .wrap { padding: calc(10px + env(safe-area-inset-top)) 8px calc(50px + env(safe-area-inset-bottom)); }
+      .topbar { padding: 10px; gap: 8px; }
+      .actions { gap: 6px; }
+      .btn { padding: 8px 10px; font-size: 11px; min-width: 100px; }
+      .kpi { padding: 10px; }
+      .kpi .value { font-size: 18px; }
+      .tablewrap { margin: 0 -8px; border-radius: 12px; }
+      table { font-size: 12px; }
+      thead th { padding: 8px 6px; }
+      tbody td { padding: 8px 6px; }
+      input[type="number"], input[type="text"] { padding: 8px; font-size: 13px; }
+    }
+    
+    /* Touch-friendly inputs */
+    input[type="number"], input[type="text"], input[type="checkbox"] {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    
+    input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--gold);
     }
 
     /* Sticky top header (mobile first) */
@@ -413,8 +433,14 @@
       .card{display:block !important;}
       body{background:#fff;color:#000;}
       .topbar{position:static;box-shadow:none;background:#fff;border-color:#ddd}
+      .wrap{padding:20px;max-width:none;}
+      .grid{grid-template-columns:1fr;gap:20px;}
+      table{min-width:auto;font-size:11px;}
+      .kpi{background:#f5f5f5;border-color:#ddd;}
+      .pill{background:#f0f0f0;border-color:#ccc;}
     }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 </head>
 <body>
   <div class="wrap">
@@ -433,9 +459,12 @@
       </div>
 
       <div class="actions">
+        <button class="btn" id="btnAddSession">+ Add Session</button>
+        <button class="btn" id="btnToggleView">Weekly View</button>
         <button class="btn" id="btnResetTeam">Reset Team</button>
         <button class="btn" id="btnLoadGB">Load GB Data</button>
-        <button class="btn primary" id="btnPrint">Save as PDF</button>
+        <button class="btn" id="btnExportJPG">Export JPG</button>
+        <button class="btn primary" id="btnPrint">Export PDF</button>
       </div>
     </header>
 
@@ -458,7 +487,7 @@
             <h2 id="reportTitle">Progress Report</h2>
             <div class="sub" id="reportSub">Auto-calculated shares, totals, and Top-3 consistency.</div>
           </div>
-          <div class="pill">Split: <b>Team <span id="teamPctLabel">70%</span></b> • <b>Sponsor <span id="sponsorPctLabel">30%</span></b></div>
+          <div class="pill">Split: <b>Team <span id="teamPctLabel">30%</span></b> • <b>Sponsor <span id="sponsorPctLabel">70%</span></b></div>
         </div>
 
         <div class="content">
@@ -472,6 +501,32 @@
               <div class="label">Best PT Rank</div>
               <div class="value" id="kpiBestRank">—</div>
               <div class="hint">Lower is better (1 is best)</div>
+            </div>
+          </div>
+
+          <div class="mini" style="margin-bottom:10px">
+            <div class="kpi">
+              <div class="label">Current View</div>
+              <div class="value" id="currentViewLabel">All Sessions</div>
+              <div class="hint">Data period being shown</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Sessions in View</div>
+              <div class="value" id="sessionsInView">—</div>
+              <div class="hint">Count for current period</div>
+            </div>
+          </div>
+
+          <div class="mini" style="margin-bottom:10px">
+            <div class="kpi">
+              <div class="label">Weekly Performance</div>
+              <div class="value" id="kpiWeeklyPerf">—</div>
+              <div class="hint">Weekly ROI %</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Ad Sessions</div>
+              <div class="value" id="kpiAdSessions">—</div>
+              <div class="hint">Manual ad sessions count</div>
             </div>
           </div>
 
@@ -497,16 +552,16 @@
 
           <div class="row" style="margin-bottom:10px">
             <div>
-              <div class="smallnote">Team Share %</div>
-              <input type="number" id="teamPct" value="70" min="0" max="100" step="1" inputmode="numeric"/>
+              <div class="smallnote">Team Share % (Fixed)</div>
+              <input type="number" id="teamPct" value="30" readonly style="background:rgba(0,0,0,.3);cursor:not-allowed" />
             </div>
             <div>
-              <div class="smallnote">Sponsor Share %</div>
-              <input type="number" id="sponsorPct" value="30" min="0" max="100" step="1" inputmode="numeric"/>
+              <div class="smallnote">Sponsor Share % (Fixed)</div>
+              <input type="number" id="sponsorPct" value="70" readonly style="background:rgba(0,0,0,.3);cursor:not-allowed" />
             </div>
             <div>
               <div class="smallnote">Rule</div>
-              <div class="pill" id="pctRule">Team + Sponsor must = 100</div>
+              <div class="pill" id="pctRule">Fixed: Team 30% + Sponsor 70%</div>
             </div>
           </div>
 
@@ -516,13 +571,17 @@
                 <tr>
                   <th style="width:58px">Sr</th>
                   <th style="min-width:140px">Session</th>
+                  <th style="min-width:120px">Date</th>
                   <th style="min-width:120px">Slot</th>
                   <th style="min-width:95px">Rank</th>
                   <th style="min-width:130px">Perf %</th>
                   <th style="min-width:110px">PP Won</th>
+                  <th style="min-width:120px">Invested</th>
+                  <th style="min-width:100px">Ad Session</th>
                   <th style="min-width:140px">Team Share</th>
                   <th style="min-width:160px">Sponsor Share</th>
                   <th style="min-width:90px">Top-3</th>
+                  <th style="width:60px">Delete</th>
                 </tr>
               </thead>
               <tbody id="sessionsBody"></tbody>
@@ -626,11 +685,11 @@
 
     // GB Esports data (your current dataset)
     const gbDefaultSessions = [
-      { sr:1, name:"Session 1", slot:50,  rank:2, perf:100, pp:300 },
-      { sr:2, name:"Session 2", slot:50,  rank:2, perf:100, pp:300 },
-      { sr:3, name:"Session 3", slot:50,  rank:1, perf:100, pp:300 },
-      { sr:4, name:"Session 4", slot:300, rank:3, perf:100, pp:800 },
-      { sr:5, name:"Session 5", slot:100, rank:4, perf:0,   pp:0   },
+      { sr:1, name:"Session 1", date:"2024-01-15", slot:50,  rank:2, perf:100, pp:300, invested:0, adSession:false },
+      { sr:2, name:"Session 2", date:"2024-01-16", slot:50,  rank:2, perf:100, pp:300, invested:0, adSession:false },
+      { sr:3, name:"Session 3", date:"2024-01-17", slot:50,  rank:1, perf:100, pp:300, invested:0, adSession:false },
+      { sr:4, name:"Session 4", date:"2024-01-18", slot:300, rank:3, perf:100, pp:800, invested:0, adSession:false },
+      { sr:5, name:"Session 5", date:"2024-01-19", slot:100, rank:4, perf:0,   pp:0, invested:0, adSession:false },
     ];
 
     // Teams list (as you requested)
@@ -647,7 +706,7 @@
           { name:"Clix",    number:4, role:"Assaulter / Rusher" },
           { name:"Tahir",   number:5, role:"Support / Utility" },
         ],
-        defaultPct: { team:70, sponsor:30 },
+        defaultPct: { team:30, sponsor:70 },
         defaultSessions: gbDefaultSessions,
         images: {
           frontAll: "front_trousers_all.png",
@@ -668,11 +727,11 @@
           { name:"Player D", number:4, role:"Assaulter" },
           { name:"Player E", number:5, role:"Flex" },
         ],
-        defaultPct: { team:70, sponsor:30 },
+        defaultPct: { team:30, sponsor:70 },
         defaultSessions: [
-          { sr:1, name:"Session 1", slot:0, rank:0, perf:0, pp:0 },
-          { sr:2, name:"Session 2", slot:0, rank:0, perf:0, pp:0 },
-          { sr:3, name:"Session 3", slot:0, rank:0, perf:0, pp:0 },
+          { sr:1, name:"Session 1", slot:0, rank:0, perf:0, pp:0, invested:0, adSession:false },
+          { sr:2, name:"Session 2", slot:0, rank:0, perf:0, pp:0, invested:0, adSession:false },
+          { sr:3, name:"Session 3", slot:0, rank:0, perf:0, pp:0, invested:0, adSession:false },
         ],
         images: { frontAll:"scouts_front.png", backAll:"scouts_back.png", angles:"scouts_angles.png", logo:"scouts_logo.png" }
       },
@@ -688,8 +747,8 @@
           { name:"Player 4", number:4, role:"Assaulter" },
           { name:"Player 5", number:5, role:"Flex" },
         ],
-        defaultPct: { team:70, sponsor:30 },
-        defaultSessions: [{ sr:1, name:"Session 1", slot:0, rank:0, perf:0, pp:0 }],
+        defaultPct: { team:30, sponsor:70 },
+        defaultSessions: [{ sr:1, name:"Session 1", slot:0, rank:0, perf:0, pp:0, invested:0, adSession:false }],
         images: { frontAll:"star_front.png", backAll:"star_back.png", angles:"star_angles.png", logo:"star_logo.png" }
       },
       {
@@ -704,14 +763,15 @@
           { name:"Player 4", number:4, role:"Assaulter" },
           { name:"Player 5", number:5, role:"Flex" },
         ],
-        defaultPct: { team:70, sponsor:30 },
-        defaultSessions: [{ sr:1, name:"Session 1", slot:0, rank:0, perf:0, pp:0 }],
+        defaultPct: { team:30, sponsor:70 },
+        defaultSessions: [{ sr:1, name:"Session 1", slot:0, rank:0, perf:0, pp:0, invested:0, adSession:false }],
         images: { frontAll:"inv_front.png", backAll:"inv_back.png", angles:"inv_angles.png", logo:"inv_logo.png" }
       }
     ];
 
     let selectedTeamId = null;
     let state = null;
+    let viewMode = 'all'; // 'all', 'weekly', 'monthly'
 
     // Elements
     const teamChips = document.getElementById("teamChips");
@@ -737,6 +797,12 @@
     const kpiSessions = document.getElementById("kpiSessions");
     const kpiTotalPP = document.getElementById("kpiTotalPP");
     const kpiSponsor = document.getElementById("kpiSponsor");
+    const kpiTotalInvestment = document.getElementById("kpiTotalInvestment");
+    const kpiMonthlyPerf = document.getElementById("kpiMonthlyPerf");
+    const kpiWeeklyPerf = document.getElementById("kpiWeeklyPerf");
+    const kpiAdSessions = document.getElementById("kpiAdSessions");
+    const currentViewLabel = document.getElementById("currentViewLabel");
+    const sessionsInView = document.getElementById("sessionsInView");
 
     const rosterEl = document.getElementById("roster");
     const ceoName = document.getElementById("ceoName");
@@ -756,7 +822,84 @@
     const toast = document.getElementById("toast");
 
     // Buttons
-    document.getElementById("btnPrint").addEventListener("click", () => window.print());
+    document.getElementById("btnAddSession").addEventListener("click", () => {
+      if(!selectedTeamId) return showToast("Select a team first.");
+      const newSession = {
+        sr: state.sessions.length + 1,
+        name: `Session ${state.sessions.length + 1}`,
+        date: new Date().toISOString().split('T')[0],
+        slot: 0,
+        rank: 0,
+        perf: 0,
+        pp: 0,
+        invested: 0,
+        adSession: false
+      };
+      state.sessions.push(newSession);
+      saveTeamState();
+      renderAll();
+      showToast("New session added!");
+    });
+    
+    document.getElementById("btnToggleView").addEventListener("click", () => {
+      if(!selectedTeamId) return showToast("Select a team first.");
+      if(viewMode === 'all') {
+        viewMode = 'weekly';
+        document.getElementById("btnToggleView").textContent = "Monthly View";
+      } else if(viewMode === 'weekly') {
+        viewMode = 'monthly';
+        document.getElementById("btnToggleView").textContent = "All Sessions";
+      } else {
+        viewMode = 'all';
+        document.getElementById("btnToggleView").textContent = "Weekly View";
+      }
+      renderSessions();
+      calcKPIs();
+      showToast(`Switched to ${viewMode === 'all' ? 'All Sessions' : viewMode === 'weekly' ? 'Weekly' : 'Monthly'} view`);
+    });
+    document.getElementById("btnPrint").addEventListener("click", () => {
+      if(!selectedTeamId) return showToast("Select a team first.");
+      window.print();
+    });
+    
+    document.getElementById("btnExportJPG").addEventListener("click", async () => {
+      if(!selectedTeamId) return showToast("Select a team first.");
+      
+      try {
+        showToast("Generating JPG...");
+        
+        // Hide buttons and chooser for clean export
+        const actions = document.querySelector('.actions');
+        const chooser = document.querySelector('.chooser');
+        actions.style.display = 'none';
+        chooser.style.display = 'none';
+        
+        // Generate canvas
+        const canvas = await html2canvas(document.body, {
+          backgroundColor: '#0b0d12',
+          scale: 2,
+          useCORS: true,
+          allowTaint: true,
+          width: window.innerWidth,
+          height: document.body.scrollHeight
+        });
+        
+        // Create download link
+        const link = document.createElement('a');
+        link.download = `${state.teamName.replace(/\s+/g, '_')}_Dashboard_${new Date().toISOString().split('T')[0]}.jpg`;
+        link.href = canvas.toDataURL('image/jpeg', 0.9);
+        link.click();
+        
+        // Restore UI
+        actions.style.display = '';
+        chooser.style.display = '';
+        
+        showToast("JPG exported successfully!");
+      } catch(e) {
+        showToast("Export failed. Try again.");
+        console.error(e);
+      }
+    });
     document.getElementById("btnResetTeam").addEventListener("click", () => {
       if(!selectedTeamId) return showToast("Select a team first.");
       const base = getTeamConfig(selectedTeamId);
@@ -851,9 +994,24 @@
       [...teamChips.children].forEach(el => el.classList.toggle("active", el.dataset.id === selectedTeamId));
     }
 
+    // Auto-load last selected team on page load
+    function initApp() {
+      renderTeamChips();
+      
+      // Try to load last selected team
+      const lastTeam = localStorage.getItem(STORAGE_PREFIX + 'lastSelectedTeam');
+      if (lastTeam && getTeamConfig(lastTeam)) {
+        selectTeam(lastTeam);
+      }
+    }
+    
     function selectTeam(teamId){
       selectedTeamId = teamId;
       state = loadTeamState(teamId);
+      
+      // Save last selected team
+      localStorage.setItem(STORAGE_PREFIX + 'lastSelectedTeam', teamId);
+      
       syncChipActive();
 
       emptyState.style.display = "none";
@@ -868,8 +1026,8 @@
 
       teamNamePill.textContent = state.teamName;
 
-      teamPctInput.value = state.teamPct;
-      sponsorPctInput.value = state.sponsorPct;
+      teamPctInput.value = state.teamPct || 30;
+      sponsorPctInput.value = state.sponsorPct || 70;
 
       imgFrontInput.value = state.images.frontAll || "";
       imgBackInput.value  = state.images.backAll  || "";
@@ -883,47 +1041,31 @@
       cardReport.scrollIntoView({behavior:"smooth", block:"start"});
     }
 
-    // Auto-balance to 100
-    teamPctInput.addEventListener("input", () => {
-      if(!state) return;
-      const t = clamp(asNum(teamPctInput.value), 0, 100);
-      const s = 100 - t;
-      sponsorPctInput.value = s;
-      state.teamPct = t; state.sponsorPct = s;
-      validatePct();
-      renderSessions();
-      calcKPIs();
-      saveTeamState();
-    });
+    // Remove percentage input listeners since they're now fixed
+    // teamPctInput.addEventListener("input", () => {
+    //   Auto-balance removed - percentages are now fixed at 30%/70%
+    // });
 
-    sponsorPctInput.addEventListener("input", () => {
-      if(!state) return;
-      const s = clamp(asNum(sponsorPctInput.value), 0, 100);
-      const t = 100 - s;
-      teamPctInput.value = t;
-      state.teamPct = t; state.sponsorPct = s;
-      validatePct();
-      renderSessions();
-      calcKPIs();
-      saveTeamState();
-    });
+    // sponsorPctInput.addEventListener("input", () => {
+    //   Auto-balance removed - percentages are now fixed at 30%/70%
+    // });
 
     function validatePct(skipSave=false){
       if(!state) return false;
-      const t = clamp(asNum(teamPctInput.value), 0, 100);
-      const s = clamp(asNum(sponsorPctInput.value), 0, 100);
-      const ok = Math.round(t + s) === 100;
+      // Fixed percentages: Team 30%, Sponsor 70%
+      const t = 30;
+      const s = 70;
 
       teamPctLabel.textContent = `${t}%`;
       sponsorPctLabel.textContent = `${s}%`;
 
-      pctRule.textContent = ok ? "OK: Team + Sponsor = 100" : "Fix: Team + Sponsor must = 100";
-      pctRule.style.borderColor = ok ? "rgba(46,229,157,.35)" : "rgba(255,46,46,.35)";
-      pctRule.style.background = ok ? "rgba(46,229,157,.08)" : "rgba(255,46,46,.08)";
+      pctRule.textContent = "Fixed: Team 30% + Sponsor 70%";
+      pctRule.style.borderColor = "rgba(46,229,157,.35)";
+      pctRule.style.background = "rgba(46,229,157,.08)";
 
       state.teamPct = t; state.sponsorPct = s;
       if(!skipSave) saveTeamState();
-      return ok;
+      return true;
     }
 
     function renderRoster(){
@@ -948,22 +1090,56 @@
 
     function renderSessions(){
       sessionsBody.innerHTML = "";
-      state.sessions.forEach((row, idx) => {
+      
+      // Filter sessions based on view mode
+      let filteredSessions = state.sessions;
+      const now = new Date();
+      
+      if(viewMode === 'weekly') {
+        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        filteredSessions = state.sessions.filter(s => {
+          const sessionDate = new Date(s.date || now);
+          return sessionDate >= weekAgo;
+        });
+      } else if(viewMode === 'monthly') {
+        const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        filteredSessions = state.sessions.filter(s => {
+          const sessionDate = new Date(s.date || now);
+          return sessionDate >= monthAgo;
+        });
+      }
+      
+      filteredSessions.forEach((row, idx) => {
         const top3 = isTop3(row.rank);
-        const teamShare = Math.round(asNum(row.pp) * (state.teamPct/100));
-        const sponsorShare = Math.round(asNum(row.pp) * (state.sponsorPct/100));
+        const invested = asNum(row.invested || 0);
+        const slot = asNum(row.slot || 0);
+        const pp = asNum(row.pp || 0);
+        const isAdSession = row.adSession || false;
+        
+        // Auto-calculate performance based on investment vs PP
+        let actualPerf = asNum(row.perf || 0);
+        if (invested > 0 || slot > pp) {
+          actualPerf = 0; // Performance is 0% when invested or slot price is higher than PP
+        }
+        
+        const teamShare = Math.round(pp * (state.teamPct/100));
+        const sponsorShare = Math.round(pp * (state.sponsorPct/100));
 
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td class="num">${idx+1}</td>
-          <td><input type="text" value="${escapeAttr(row.name)}" data-k="name" data-i="${idx}" /></td>
-          <td><input type="number" inputmode="numeric" value="${asNum(row.slot)}" min="0" step="1" data-k="slot" data-i="${idx}" /></td>
+          <td><input type="text" value="${escapeAttr(row.name)}" readonly style="background:rgba(0,0,0,.3);cursor:not-allowed" /></td>
+          <td><input type="date" value="${row.date || new Date().toISOString().split('T')[0]}" data-k="date" data-i="${idx}" /></td>
+          <td><input type="number" inputmode="numeric" value="${slot}" min="0" step="1" data-k="slot" data-i="${idx}" /></td>
           <td><input type="number" inputmode="numeric" value="${asNum(row.rank)}" min="0" step="1" data-k="rank" data-i="${idx}" /></td>
-          <td><input type="number" inputmode="numeric" value="${asNum(row.perf)}" min="0" max="100" step="1" data-k="perf" data-i="${idx}" /></td>
-          <td><input type="number" inputmode="numeric" value="${asNum(row.pp)}" min="0" step="1" data-k="pp" data-i="${idx}" /></td>
+          <td class="num" style="color:${actualPerf === 0 ? 'var(--red)' : 'var(--text)'}">${actualPerf}%</td>
+          <td><input type="number" inputmode="numeric" value="${pp}" min="0" step="1" data-k="pp" data-i="${idx}" /></td>
+          <td class="num">${fmt(invested)}</td>
+          <td><input type="checkbox" ${isAdSession ? 'checked' : ''} data-k="adSession" data-i="${idx}" /></td>
           <td class="num">${fmt(teamShare)}</td>
           <td class="num">${fmt(sponsorShare)}</td>
           <td class="num" style="color:${top3 ? "var(--green)" : "var(--muted)"}">${top3 ? "YES" : "NO"}</td>
+          <td><button class="btn" style="padding:4px 8px;font-size:10px;min-width:auto;background:rgba(255,46,46,.2);border-color:rgba(255,46,46,.4)" data-delete="${idx}">×</button></td>
         `;
         sessionsBody.appendChild(tr);
       });
@@ -974,36 +1150,175 @@
           const i = Number(e.target.dataset.i);
           const k = e.target.dataset.k;
           let v = e.target.value;
-          if (k === "slot" || k === "rank" || k === "perf" || k === "pp") v = asNum(v);
-          state.sessions[i][k] = v;
+          
+          // Only allow editing of date, slot, pp, rank, and adSession
+          if (k === "date") {
+            state.sessions[i][k] = v;
+          } else if (k === "slot" || k === "pp" || k === "rank") {
+            v = asNum(v);
+            state.sessions[i][k] = v;
+            
+            // Auto-update invested amount and performance based on slot price and PP
+            if (k === "slot") {
+              state.sessions[i].invested = v; // Invested equals slot price
+            }
+            
+            const slot = asNum(state.sessions[i].slot || 0);
+            const pp = asNum(state.sessions[i].pp || 0);
+            
+            if (slot > pp || (slot > 0 && pp === 0)) {
+              state.sessions[i].perf = 0;
+            } else if (pp > 0) {
+              state.sessions[i].perf = 100;
+            }
+          } else if (k === "adSession") {
+            v = e.target.checked;
+            state.sessions[i][k] = v;
+          }
+          
           calcKPIs();
           renderSessions();
           saveTeamState();
         }, {passive:true});
       });
+      
+      // Add delete button listeners
+      sessionsBody.querySelectorAll("button[data-delete]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          const i = Number(e.target.dataset.delete);
+          if(confirm(`Delete ${state.sessions[i].name}?`)) {
+            state.sessions.splice(i, 1);
+            // Renumber sessions
+            state.sessions.forEach((s, idx) => {
+              s.sr = idx + 1;
+              s.name = `Session ${idx + 1}`;
+            });
+            saveTeamState();
+            renderSessions();
+            calcKPIs();
+            showToast("Session deleted!");
+          }
+        });
+      });
     }
 
     function calcKPIs(){
-      const totalSessions = state.sessions.length;
-      const ranks = state.sessions.map(s => asNum(s.rank)).filter(n => n > 0);
+      if(!state || !state.sessions) {
+        console.log('No state or sessions available');
+        return;
+      }
+      
+      console.log('Calculating KPIs for', state.sessions.length, 'sessions');
+      
+      // Get filtered sessions based on current view mode
+      let filteredSessions = state.sessions;
+      const now = new Date();
+      
+      if(viewMode === 'weekly') {
+        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        filteredSessions = state.sessions.filter(s => {
+          const sessionDate = new Date(s.date || now);
+          return sessionDate >= weekAgo;
+        });
+      } else if(viewMode === 'monthly') {
+        const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        filteredSessions = state.sessions.filter(s => {
+          const sessionDate = new Date(s.date || now);
+          return sessionDate >= monthAgo;
+        });
+      }
+      
+      const totalSessions = filteredSessions.length;
+      const ranks = filteredSessions.map(s => asNum(s.rank)).filter(n => n > 0);
       const bestRank = ranks.length ? Math.min(...ranks) : 0;
 
-      const top3Count = state.sessions.filter(s => isTop3(s.rank)).length;
+      // Calculate performance based on actual data
+      const top3Count = filteredSessions.filter(s => isTop3(s.rank)).length;
       const consistency = totalSessions ? (top3Count / totalSessions) * 100 : 0;
 
-      const totalPP = state.sessions.reduce((sum, s) => sum + asNum(s.pp), 0);
-      const sponsorEarnings = Math.round(totalPP * (state.sponsorPct/100));
+      const totalPP = filteredSessions.reduce((sum, s) => sum + asNum(s.pp), 0);
+      const totalInvestment = filteredSessions.reduce((sum, s) => sum + asNum(s.invested || s.slot || 0), 0);
+      const sponsorEarnings = Math.round(totalPP * 0.7); // 70% sponsor share
+      const adSessionsCount = filteredSessions.filter(s => s.adSession).length;
 
-      kpiSessions.textContent = fmt(totalSessions);
-      kpiTotalPP.textContent = fmt(totalPP);
-      kpiSponsor.textContent = fmt(sponsorEarnings);
+      // Calculate ROI based on actual investment vs earnings
+      const netProfit = totalPP - totalInvestment;
+      let roi = 0;
+      
+      if (totalInvestment > 0) {
+        roi = (netProfit / totalInvestment) * 100;
+        // Cap ROI at reasonable limits
+        roi = Math.max(-100, Math.min(500, roi)); // Between -100% and 500%
+      } else if (totalPP > 0) {
+        roi = 100; // 100% profit if no investment
+      }
+      
+      // For time-based calculations, use simple averages
+      let weeklyROI = roi;
+      let monthlyROI = roi;
+      
+      if(viewMode === 'all' && filteredSessions.length > 1) {
+        // Calculate average ROI per session, then scale to time periods
+        const avgROIPerSession = roi / filteredSessions.length;
+        const sessionsPerWeek = Math.min(7, filteredSessions.length); // Max 1 per day
+        const sessionsPerMonth = Math.min(30, filteredSessions.length);
+        
+        weeklyROI = Math.round(avgROIPerSession * sessionsPerWeek);
+        monthlyROI = Math.round(avgROIPerSession * sessionsPerMonth);
+      }
+
+      console.log('KPI Values:', {totalSessions, consistency, bestRank, totalPP, totalInvestment, roi});
+
+      // Update KPI displays with actual values - force update even if elements don't exist initially
+      const elements = {
+        kpiSessions: document.getElementById('kpiSessions'),
+        kpiTotalPP: document.getElementById('kpiTotalPP'),
+        kpiSponsor: document.getElementById('kpiSponsor'),
+        kpiTotalInvestment: document.getElementById('kpiTotalInvestment'),
+        kpiAdSessions: document.getElementById('kpiAdSessions'),
+        kpiConsistency: document.getElementById('kpiConsistency'),
+        kpiBestRank: document.getElementById('kpiBestRank'),
+        kpiMonthlyPerf: document.getElementById('kpiMonthlyPerf'),
+        kpiWeeklyPerf: document.getElementById('kpiWeeklyPerf'),
+        currentViewLabel: document.getElementById('currentViewLabel'),
+        sessionsInView: document.getElementById('sessionsInView')
+      };
+      
+      if(elements.kpiSessions) elements.kpiSessions.textContent = fmt(totalSessions);
+      if(elements.kpiTotalPP) elements.kpiTotalPP.textContent = fmt(totalPP);
+      if(elements.kpiSponsor) elements.kpiSponsor.textContent = fmt(sponsorEarnings);
+      if(elements.kpiTotalInvestment) elements.kpiTotalInvestment.textContent = fmt(totalInvestment);
+      if(elements.kpiAdSessions) elements.kpiAdSessions.textContent = fmt(adSessionsCount);
+      
+      // Update view indicators
+      const viewLabels = {all: 'All Sessions', weekly: 'Last 7 Days', monthly: 'Last 30 Days'};
+      if(elements.currentViewLabel) elements.currentViewLabel.textContent = viewLabels[viewMode] || 'All Sessions';
+      if(elements.sessionsInView) elements.sessionsInView.textContent = fmt(totalSessions);
 
       const cVal = Math.round(consistency);
-      kpiConsistency.textContent = `${cVal}%`;
-      kpiConsistency.className = "value " + (cVal >= 80 ? "good" : cVal >= 50 ? "warn" : "bad");
+      if(elements.kpiConsistency) {
+        elements.kpiConsistency.textContent = `${cVal}%`;
+        elements.kpiConsistency.className = "value " + (cVal >= 80 ? "good" : cVal >= 50 ? "warn" : "bad");
+      }
 
-      kpiBestRank.textContent = bestRank ? `#${bestRank}` : "—";
-      kpiBestRank.className = "value " + (bestRank === 1 ? "good" : bestRank <= 3 ? "warn" : "bad");
+      if(elements.kpiBestRank) {
+        elements.kpiBestRank.textContent = bestRank ? `#${bestRank}` : "No Rank";
+        elements.kpiBestRank.className = "value " + (bestRank === 1 ? "good" : bestRank <= 3 && bestRank > 0 ? "warn" : "bad");
+      }
+
+      const monthlyVal = Math.round(viewMode === 'monthly' ? roi : monthlyROI);
+      if(elements.kpiMonthlyPerf) {
+        elements.kpiMonthlyPerf.textContent = `${monthlyVal}%`;
+        elements.kpiMonthlyPerf.className = "value " + (monthlyVal >= 50 ? "good" : monthlyVal >= 0 ? "warn" : "bad");
+      }
+
+      const weeklyVal = Math.round(viewMode === 'weekly' ? roi : weeklyROI);
+      if(elements.kpiWeeklyPerf) {
+        elements.kpiWeeklyPerf.textContent = `${weeklyVal}%`;
+        elements.kpiWeeklyPerf.className = "value " + (weeklyVal >= 20 ? "good" : weeklyVal >= 0 ? "warn" : "bad");
+      }
+      
+      console.log('KPIs updated successfully');
     }
 
     function syncImages(){
@@ -1028,7 +1343,7 @@
       validatePct(true);
       renderRoster();
       renderSessions();
-      calcKPIs();
+      calcKPIs(); // Ensure KPIs are calculated
       syncImages();
     }
 
@@ -1043,7 +1358,7 @@
     function escapeAttr(str){ return escapeHtml(str).replaceAll("\n"," "); }
 
     // Init
-    renderTeamChips();
+    initApp();
   </script>
 </body>
 </html>
